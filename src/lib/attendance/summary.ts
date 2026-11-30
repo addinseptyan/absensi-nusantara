@@ -14,8 +14,10 @@ export async function visibleClasses(user: { personId: number | null; permission
   return base.where(eq(s.classes.homeroomStaffId, user.personId)).orderBy(asc(s.classes.name));
 }
 
+export type StudentStatusFilter = "active" | "graduated" | "moved" | "inactive" | "all";
+
 /** Rekap per siswa pada rentang tanggal. Satu sumber untuk tampilan web dan export nanti. */
-export async function studentSummary(from: string, to: string, classIds: number[]) {
+export async function studentSummary(from: string, to: string, classIds: number[], status: StudentStatusFilter = "active") {
   if (!classIds.length) return [];
   const rows = await db.select({
     personId: s.people.id, name: s.people.name, className: s.classes.name,
@@ -26,7 +28,12 @@ export async function studentSummary(from: string, to: string, classIds: number[
     .innerJoin(s.people, eq(s.people.id, s.attendanceDaily.personId))
     .innerJoin(s.classEnrollments, eq(s.classEnrollments.personId, s.people.id))
     .innerJoin(s.classes, eq(s.classes.id, s.classEnrollments.classId))
-    .where(and(between(s.attendanceDaily.date, from, to), eq(s.people.type, "student"), inArray(s.classes.id, classIds)))
+    .where(and(
+      between(s.attendanceDaily.date, from, to),
+      eq(s.people.type, "student"),
+      inArray(s.classes.id, classIds),
+      status === "all" ? undefined : eq(s.people.status, status),
+    ))
     .groupBy(s.people.id, s.classes.name)
     .orderBy(asc(s.classes.name), asc(s.people.name));
   return rows.map((r) => {

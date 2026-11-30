@@ -4,7 +4,7 @@ import autoTable from "jspdf-autotable";
 import { eq, inArray } from "drizzle-orm";
 import { db, schema as s } from "@/db";
 import { getPersonDetail, rowNotes } from "@/lib/attendance/detail";
-import { staffSummary, studentSummary, visibleClasses } from "@/lib/attendance/summary";
+import { staffSummary, studentSummary, visibleClasses, type StudentStatusFilter } from "@/lib/attendance/summary";
 import { STATUS_LABEL, fmtDay, fmtTime } from "@/lib/format";
 import { fullName } from "@/lib/person";
 import { can } from "@/lib/permissions";
@@ -55,19 +55,20 @@ async function homeroom(classId: number): Promise<Signer | null> {
 }
 const sum = (rows: Cell[][], i: number) => rows.reduce((a, r) => a + Number(r[i]), 0);
 const pctOf = (present: number, effective: number) => (effective ? Math.round((present / effective) * 1000) / 10 : null);
+const PERSON_STATUS_LABEL: Record<StudentStatusFilter, string> = { active: "Aktif", graduated: "Lulus", moved: "Pindah", inactive: "Nonaktif", all: "Semua status" };
 
 /** Rekap siswa per kelas atau semua kelas. Jika pengguna hanya punya satu kelas (wali kelas), kelas itu otomatis dipakai. */
-export async function loadRekap(user: User, from: string, to: string, kelasId?: number, yearId?: number): Promise<RekapData | null> {
+export async function loadRekap(user: User, from: string, to: string, kelasId?: number, yearId?: number, status: StudentStatusFilter = "active"): Promise<RekapData | null> {
   const classes = await visibleClasses(user, yearId);
   if (kelasId && !classes.some((c) => c.id === kelasId)) return null;
   const selected = classes.find((c) => c.id === kelasId) ?? (classes.length === 1 ? classes[0] : undefined);
-  const rows = await studentSummary(from, to, selected ? [selected.id] : classes.map((c) => c.id));
+  const rows = await studentSummary(from, to, selected ? [selected.id] : classes.map((c) => c.id), status);
   const table: Cell[][] = rows.map((r, i) => [i + 1, r.name, r.className, r.effective, r.hadir + r.terlambat, r.terlambat, r.izin, r.sakit, r.dispensasi, r.pkl, r.alpa, r.pct]);
   const present = rows.reduce((a, r) => a + r.present, 0), effective = rows.reduce((a, r) => a + r.effective, 0);
   const kelas = selected?.name ?? "Semua kelas";
   return {
     ...(await school()), wali: selected ? await homeroom(selected.id) : null,
-    title: "REKAP KEHADIRAN SISWA", subtitle: `Periode: ${period(from, to)}   |   Kelas: ${kelas}`,
+    title: "REKAP KEHADIRAN SISWA", subtitle: `Periode: ${period(from, to)}   |   Kelas: ${kelas}   |   Status: ${PERSON_STATUS_LABEL[status]}`,
     head: ["No", "Nama", "Kelas", "Hari efektif", "Hadir", "Terlambat", "Izin", "Sakit", "Dispensasi", "PKL", "Alpa", "Kehadiran"],
     widths: [5, 30, 11, 12, 9, 11, 7, 7, 12, 7, 7, 12], leftCols: [1, 2], pctCol: 11,
     table, total: ["", "Total", "", sum(table, 3), sum(table, 4), sum(table, 5), sum(table, 6), sum(table, 7), sum(table, 8), sum(table, 9), sum(table, 10), pctOf(present, effective)],

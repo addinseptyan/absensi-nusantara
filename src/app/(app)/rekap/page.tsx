@@ -20,11 +20,14 @@ import { getPrintPlace, signOptions } from "@/lib/export/sign";
 
 const isDate = (v?: string) => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v);
 const NUM = "px-2 py-2 text-right tabular-nums";
+const STUDENT_STATUS = { active: "Aktif", graduated: "Lulus", moved: "Pindah", inactive: "Nonaktif", all: "Semua status" } as const;
+type StudentStatusFilter = keyof typeof STUDENT_STATUS;
 
-export default async function RekapPage({ searchParams }: { searchParams: Promise<{ from?: string; to?: string; kelas?: string; tahun?: string }> }) {
+export default async function RekapPage({ searchParams }: { searchParams: Promise<{ from?: string; to?: string; kelas?: string; tahun?: string; status?: string }> }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   const q = await searchParams;
+  const status = q.status && Object.keys(STUDENT_STATUS).includes(q.status) ? q.status as StudentStatusFilter : "active";
   const years = await db.select().from(s.academicYears).orderBy(desc(s.academicYears.startDate));
   const year = years.find((y) => String(y.id) === q.tahun) ?? years.find((y) => y.isActive);
   const archived = !!year && !year.isActive;
@@ -37,7 +40,7 @@ export default async function RekapPage({ searchParams }: { searchParams: Promis
   const canAll = can(user.permissions, "rekap.view_all");
   const place = await getPrintPlace();
   const kelas = classes.find((c) => String(c.id) === q.kelas) ?? (canAll ? undefined : classes[0]); // wali kelas: langsung kelasnya
-  const rows = await studentSummary(from, to, kelas ? [kelas.id] : classes.map((c) => c.id));
+  const rows = await studentSummary(from, to, kelas ? [kelas.id] : classes.map((c) => c.id), status);
 
   const totals = rows.reduce((a, r) => ({ present: a.present + r.present, effective: a.effective + r.effective, alpa: a.alpa + r.alpa, late: a.late + r.terlambat, pending: a.pending + r.pending }),
     { present: 0, effective: 0, alpa: 0, late: 0, pending: 0 });
@@ -67,12 +70,17 @@ export default async function RekapPage({ searchParams }: { searchParams: Promis
               {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </SelectField>
           </label>
+          <label className="space-y-1 text-sm">Status siswa
+            <SelectField name="status" defaultValue={status} className="block h-9 rounded-md border bg-white px-3 text-sm">
+              {Object.entries(STUDENT_STATUS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </SelectField>
+          </label>
           <SubmitButton type="submit">Tampilkan</SubmitButton>
         </FilterForm>
         {can(user.permissions, "rekap.export") && (
           <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-white/60 pt-3">
             <span className="text-sm text-slate-700">Unduh rekap ini:</span>
-            <ExportDialog params={{ jenis: "siswa", from, to, ...(kelas && { kelas: String(kelas.id) }), ...(year && { tahun: String(year.id) }) }}
+            <ExportDialog params={{ jenis: "siswa", from, to, status, ...(kelas && { kelas: String(kelas.id) }), ...(year && { tahun: String(year.id) }) }}
               signOptions={signOptions(!!kelas)} defaultPlace={place} defaultDate={today} />
           </div>
         )}
@@ -106,7 +114,7 @@ export default async function RekapPage({ searchParams }: { searchParams: Promis
               <TableBody>{rows.map((r) => (
                 <TableRow key={r.personId} className="border-b last:border-0 hover:bg-slate-50">
                   <TableCell className="px-3 py-2"><HoverCard>
-            <HoverCardTrigger delay={150} render={<Link className="text-teal-800 hover:underline" href={`/rekap/${r.personId}?from=${from}&to=${to}&tahun=${year?.id ?? ""}`} />}>{r.name}</HoverCardTrigger>
+            <HoverCardTrigger delay={150} render={<Link className="text-teal-800 hover:underline" href={`/rekap/${r.personId}?from=${from}&to=${to}&tahun=${year?.id ?? ""}&status=${status}`} />}>{r.name}</HoverCardTrigger>
             <HoverCardContent className="w-64 space-y-2 text-sm">
               <div><p className="font-medium">{r.name}</p><p className="text-xs text-muted-foreground">Kelas {r.className}</p></div>
               <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">

@@ -17,7 +17,7 @@ import { getPrintPlace, signOptions } from "@/lib/export/sign";
 const isDate = (v?: string) => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v);
 const LIST = ["terlambat", "izin", "sakit", "dispensasi", "alpa"] as const;
 
-export default async function PersonDetailPage({ params, searchParams }: { params: Promise<{ personId: string }>; searchParams: Promise<{ from?: string; to?: string; libur?: string; tahun?: string }> }) {
+export default async function PersonDetailPage({ params, searchParams }: { params: Promise<{ personId: string }>; searchParams: Promise<{ from?: string; to?: string; libur?: string; tahun?: string; status?: string }> }) {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
   const [{ personId }, q] = await Promise.all([params, searchParams]);
@@ -34,7 +34,7 @@ export default async function PersonDetailPage({ params, searchParams }: { param
   const effective = present + n("izin") + n("sakit") + n("alpa");
   const pct = effective ? Math.round((present / effective) * 1000) / 10 : null;
   const shown = q.libur ? rows : rows.filter((r) => r.status !== "libur" || r.checkIn);
-  const back = new URLSearchParams({ from, to, ...(tahunId && { tahun: String(tahunId) }) });
+  const back = new URLSearchParams({ from, to, ...(tahunId && { tahun: String(tahunId) }), ...(q.status && { status: q.status }) });
   const backHref = person.type === "staff" ? (can(user.permissions, "rekap.view_all") ? `/rekap-guru?${back}` : null) : `/rekap?${back}`;
   const dl = (format: string) => `/api/export/rekap?jenis=detail&personId=${person.id}&from=${from}&to=${to}${tahunId ? `&tahun=${tahunId}` : ""}&format=${format}`;
 
