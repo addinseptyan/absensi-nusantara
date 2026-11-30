@@ -8,6 +8,7 @@ import { SIGN_MODES } from "@/lib/export/sign";
 const Query = z.object({
   format: z.enum(["xlsx", "pdf"]), from: z.string().date(), to: z.string().date(),
   jenis: z.enum(["siswa", "guru", "detail"]).default("siswa"),
+  status: z.enum(["active", "graduated", "moved", "inactive", "all"]).default("active"),
   kelas: z.coerce.number().int().optional(), tahun: z.coerce.number().int().optional(), personId: z.coerce.number().int().optional(),
   tempat: z.string().max(60).optional(), tanggal: z.string().optional(), ttd: z.enum(SIGN_MODES).default("auto"),
 });
@@ -23,7 +24,7 @@ export async function GET(req: Request) {
   const { jenis, from, to } = q.data;
   const data = jenis === "guru" ? await loadStaffRekap(user, from, to)
     : jenis === "detail" ? (q.data.personId ? await loadDetail(user, q.data.personId, from, to, q.data.tahun) : null)
-    : await loadRekap(user, from, to, q.data.kelas, q.data.tahun);
+    : await loadRekap(user, from, to, q.data.kelas, q.data.tahun, q.data.status);
   if (!data) return new Response("Data tidak ditemukan atau di luar akses Anda.", { status: 404 });
 
   if (q.data.tempat?.trim()) data.place = q.data.tempat.trim();
